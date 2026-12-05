@@ -8,7 +8,7 @@
 # Output: build/libs/<mod_id>-<minecraft_version>-<loader>-<version>.jar
 #   (pattern from build.gradle archivesName; loader is "neoforge" or "forge")
 
-# Run all 24 GameTests (no GUI needed)
+# Run all GameTests (no GUI needed)
 ./gradlew runGameTestServer
 # Exit code 0 = all pass; check output for "All N required tests passed"
 ```
@@ -17,7 +17,7 @@
 
 - **This repository carries one branch per loader**: `1.21.1-neoforge` (NeoForge, Java 21) and `1.20.1-forge` (Forge, Java 17). Platform details are branch-specific and authoritative in the checked-out branch's own config — read `gradle.properties` (`minecraft_version`, `neo_version` or `forge_version`, `mod_version`) and `build.gradle` (`archivesName`, `java.toolchain.languageVersion`). The branch name doubles as the release artifact's `-<loader>` suffix.
 - **mod_id**: `ballistics_framework`, package: `io.github.sweetzonzi.ballistics_framework` (identical on both branches)
-- Current version: `1.0.0.alpha.15` (from `gradle.properties`)
+- Current version: `1.0.0.alpha.16` (from `gradle.properties`)
 - License: LGPL 3.0
 - Wiki (MkDocs) at `docs/`; GitHub Pages deploys only from `1.21.1-neoforge` (see CI / Release)
 
@@ -56,7 +56,7 @@ Mixin interceptors (`EntityHurtMixin`, `LivingEntityHurtMixin`) catch non-protoc
 
 ## Testing quirks
 
-- GameTests live in `example/gametest/BallisticsGameTest.java` (24 scenarios: 8 penetration-pipeline + 11 carrier-delivery + 5 resolver-forwarding)
+- GameTests live in `example/gametest/BallisticsGameTest.java` (26 scenarios; see `docs/GameTest自动化指南.md`)
 - `@PrefixGameTestTemplate(false)` is required on the test class on both loaders (the default prefixes the template name with the class name)
 - Template arena (5x3x5 stone bricks): on `1.21.1-neoforge` it is built programmatically in `@BeforeBatch`; on `1.20.1-forge` it is the data-pack structure `data/ballistics_framework/structures/empty_arena.nbt` (note the `structures/` directory, which 1.20.1 requires)
 - Use `CallbackRecorder` (inner class) for callback verification, not log scraping; the delivery scenarios use `DeliveryRecorder`, which counts `before*` / `on*` calls and forces `isOvermatch` / `isSpall` to false so armor-item call counts stay exact
@@ -74,6 +74,7 @@ Mixin interceptors (`EntityHurtMixin`, `LivingEntityHurtMixin`) catch non-protoc
 - Both solvers auto-detect degenerate paths (no-gravity → linear motion, no-drag → analytic parabola) — users call the same method regardless.
 - `TrajectoryResult` is the shared output of both solvers, and the firing-angle search currently materialises a full trajectory per bisection step to read one scalar. Planned rework — probe-only firing solve first (bit-identical), then a `float`→`double` pass over the integrator's intermediates, then interleaved row-major `double[]` sample storage (one 7-double row per sample, `TrajectoryCursor` traversal, no `samples()`, and `closestTo(point)` replacing the accessors that read the simulation cutoff as if it were an impact point): `docs/弹道求解器-求角免物化与采样存储改造计划.md`.
 - `BFDamageContext` is a `record` — use `Builder` or `withHandler()`/`childContext()` for modifications
+- `api/BFDamageApi.java#getContextFor` returns the current stage's context, not a reference-identity guarantee. See `api/BFDamageContext.java#penetrationResult` for the BF-owned per-layer result.
 - `BFDamageApi.hurt()` return value may NOT equal actual HP loss (vanilla armor applies secondary reduction)
 - Weapon mods use `BFDamageHandler.dealDamage(target, ctx)` to auto-inject handler
 - Context stack uses identity (`==`) comparison for re-entry guard

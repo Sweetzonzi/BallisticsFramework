@@ -34,7 +34,7 @@ The protocol's guiding principle is **wrap, don't replace** — it never bypasse
 ./gradlew build
 ```
 
-Output at `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.15.jar`.
+Output at `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.16.jar`.
 
 Dependency via flatDir local jar or source-set dependency; declare in `neoforge.mods.toml`.
 
@@ -263,7 +263,7 @@ public boolean hurt(DamageSource source, float amount) {
 }
 ```
 
-`getContextFor(this)` returns non-null only inside the pipeline (between push and pop).
+`getContextFor(this)` returns the top target's context for the current stage, which need not be the original input object. Inside `hurt`, read `ctx.penetrationResult()` for the current layer's result; it is `null` when no penetration check ran.
 
 ### Using Extensions
 

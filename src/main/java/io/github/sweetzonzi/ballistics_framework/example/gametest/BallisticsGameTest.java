@@ -37,9 +37,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * BallisticsFramework 穿甲管线与承载者投递的自动化 GameTest。
+ * BallisticsFramework 穿甲管线、承载者投递和解析器转发的自动化 GameTest。
  * <p>
- * 覆盖 21 个场景：
+ * 覆盖以下场景：
  * <ul>
  *   <li><b>8 个穿甲管线场景</b>：裸打靶子、同级击穿、低级阻挡、越级击穿、投射物越级命中、
  *       投射物打裸体靶子、普通实体回退、原版伤害回退——均为手工构造上下文后直接调用
@@ -48,9 +48,8 @@ import org.jetbrains.annotations.Nullable;
  *       投递不重新路由、贴身护甲击穿、贴身护甲挡下、本体层不跑、跳过贴身护甲、
  *       入口自检拒绝重复投递、零伤害早退、免疫、无敌帧窗口。这些场景是仓库内首次把
  *       "实体 {@code hurt} → mixin → 拦截器"这条链路纳入自动化验证——投递落地经过它。</li>
- *   <li><b>2 个解析器转发场景</b>：协议入口把伤害转发给纯解析器解析出的实际目标、
- *       解析为未命中时不回退到解析器自身（{@code BFDamageApi.hurt} 的分支 1.5，
- *       契约见 {@code docs/BFDamageApi-hurt解析器转发计划.md}）。</li>
+ *   <li>解析器转发：验证实际目标、未命中、修正几何与扩展数据，以及原版入口转发。</li>
+ *   <li>阶段上下文：验证嵌套伤害、输入复用、复合护甲与承载者投递的穿甲结果归属。</li>
  * </ul>
  * agent 或开发者只需运行 {@code gradlew runGameTestServer} 即可自动验证全部场景，
  * 无需手动进入世界、穿戴护甲、发射投射物等。
@@ -903,6 +902,130 @@ public class BallisticsGameTest {
                 "拦截器转发应把 correctedHitPoint 应用到入参命中点之上");
         assertVecEquals(new Vec3(0.0, 1.0, 0.0), seen.hitNormal(),
                 "拦截器转发应把 correctedHitNormal 写进上下文");
+        helper.succeed();
+    }
+
+    /**
+     * 验证判定结果只在计算后发布，内层伤害结束时恢复外层上下文。
+     *
+     * @param helper 测试场地与服务端世界的访问入口
+     */
+    @GameTest(timeoutTicks = 200, template = "empty_arena")
+    public static void testNestedPenetrationContext(GameTestHelper helper) {
+        Player attacker = helper.makeMockPlayer(GameType.SURVIVAL);
+        TestPart inner = new TestPart() {
+            @Override
+            public PenetrationResult resolvePenetration(BFDamageContext ctx) {
+                assertTrue(ctx.penetrationResult() == null, "复用已结算上下文不能带入上一击的结果");
+                return PenetrationResult.RICOCHET;
+            }
+
+            @Override
+            public boolean hurt(DamageSource source, float amount) {
+                assertTrue(BFDamageApi.getContextFor(this).penetrationResult() == PenetrationResult.RICOCHET,
+                        "即使零伤害，内层 hurt 也应收到跳弹结果");
+                assertFloatEquals(0f, amount, "跳弹默认不造成伤害");
+                return false;
+            }
+        };
+        TestPart outer = new TestPart() {
+            @Override
+            public float calculateFinalDamage(BFDamageContext ctx, PenetrationResult result) {
+                assertTrue(BFDamageApi.getContextFor(this) == ctx && ctx.penetrationResult() == null,
+                        "计算阶段通过参数接收结果，此时栈顶仍是本层输入");
+                return super.calculateFinalDamage(ctx, result);
+            }
+
+            @Override
+            public boolean hurt(DamageSource source, float amount) {
+                BFDamageContext settled = BFDamageApi.getContextFor(this);
+                assertTrue(settled.penetrationResult() == PenetrationResult.PENETRATED, "外层应击穿");
+                assertFloatEquals(42f, settled.extensions().get(BFDamageExtensions.IMPULSE),
+                        "伤害前回调写入的冲量应传给 hurt");
+                BFDamageApi.hurt(inner, settled);
+                assertTrue(BFDamageApi.getContextFor(this) == settled && !BFDamageApi.hasContextFor(inner),
+                        "内层退栈应恢复外层结算上下文");
+                return super.hurt(source, amount);
+            }
+
+            @Override
+            public void afterHurt(BFDamageContext ctx, PenetrationResult result, float finalDamage) {
+                assertTrue(ctx == BFDamageApi.getContextFor(this) && ctx.penetrationResult() == result,
+                        "目标的伤害后回调应与栈顶一致");
+            }
+        };
+        BFDamageContext input = deliveryContext(helper, attacker, attacker, 10f, 18f, new BFDamageHandler() {
+            @Override
+            public void beforePenetrated(BFHurtTarget target, BFDamageContext ctx) {
+                assertTrue(ctx == BFDamageApi.getContextFor(target), "发起方伤害前回调应与栈顶一致");
+                ctx.extensions().set(BFDamageExtensions.IMPULSE, 42f);
+            }
+
+            @Override
+            public void onRicochet(BFHurtTarget target, BFDamageContext ctx) {
+                assertTrue(BFDamageApi.getContextFor(outer) == null, "内层执行时不应读到外层目标的上下文");
+                assertTrue(ctx == BFDamageApi.getContextFor(target)
+                        && ctx.penetrationResult() == PenetrationResult.RICOCHET,
+                        "hurt 返回 false 不丢失本层判定");
+            }
+        });
+        assertFloatEquals(10f, BFDamageApi.hurt(outer, input), "外层仍正常承受伤害");
+        assertTrue(input.penetrationResult() == null && !BFDamageApi.hasContextFor(outer),
+                "调用方输入未被回写穿甲结果，且协议返回后退栈");
+        helper.succeed();
+    }
+
+    /**
+     * 验证复合目标的外层与本体分别发布各自结果，投递不会继承上一目标的判定。
+     *
+     * @param helper 测试场地与服务端世界的访问入口
+     */
+    @GameTest(timeoutTicks = 200, template = "empty_arena")
+    public static void testCompositePenetrationContext(GameTestHelper helper) {
+        Player attacker = helper.makeMockPlayer(GameType.SURVIVAL);
+        ExampleCarrierEntity composite = spawnCarrier(helper, new BlockPos(2, 1, 2));
+        equipDeliveryArmor(composite);
+        BFDamageContext input = deliveryContext(helper, attacker, composite, 10f, 5f, new BFDamageHandler() {
+            @Override
+            public void beforeBlocked(BFHurtTarget target, BFDamageContext ctx) {
+                assertTrue(target != composite && target.getBFEntity() == composite,
+                        "复合目标应由外层护甲挡下");
+                assertTrue(BFDamageApi.getContextFor(composite) == ctx
+                        && ctx.penetrationResult() == PenetrationResult.BLOCKED,
+                        "外层护甲回调和栈顶应看到外层结果");
+                assertFloatEquals(5f, ctx.penetration(), "外层保留原始穿深");
+                ctx.extensions().set(BFDamageExtensions.IMPULSE, 7f);
+            }
+
+            @Override
+            public void beforePenetrated(BFHurtTarget target, BFDamageContext ctx) {
+                assertTrue(target == composite && BFDamageApi.getContextFor(composite) == ctx
+                        && ctx.penetrationResult() == PenetrationResult.PENETRATED,
+                        "同一实体的本体层应读取自己的穿甲判定");
+            }
+        });
+        BFDamageApi.hurt(composite, input);
+        BFDamageContext settled = composite.getLastContextAtHurt();
+        assertTrue(settled != null && settled.penetrationResult() == PenetrationResult.PENETRATED,
+                "本体 hurt 应读取子上下文的判定结果");
+        assertFloatEquals(0f, settled.penetration(), "本体不能使用外层的原始穿深");
+        assertTrue(settled.extensions() == input.extensions(), "阶段切换不复制扩展容器");
+        assertFloatEquals(7f, settled.extensions().get(BFDamageExtensions.IMPULSE), "外层写入扩展仍可见");
+
+        ExampleCarrierEntity receiver = spawnCarrier(helper, new BlockPos(2, 1, 4));
+        // 保留已结算结果，只换掉 handler，验证投递入口主动清除旧结果。
+        BFDamageContext delivery = new BFDamageContext(settled.source(), 5f, settled.hitVelocity(),
+                chestHit(receiver), settled.hitNormal(), 18f, settled.extensions(), null, settled.penetrationResult());
+        assertTrue(BFDamageApi.deliverTo(receiver, delivery, true), "跳过护甲的投递应落地");
+        assertTrue(receiver.getLastContextAtHurt().penetrationResult() == null,
+                "未执行判定的投递不得暴露上一目标的结果");
+
+        equipDeliveryArmor(receiver);
+        receiver.primeHurtCooldown(0, 0f);
+        assertTrue(BFDamageApi.deliverTo(receiver, delivery), "通过承载者护甲的投递应落地");
+        assertTrue(receiver.getLastContextAtHurt().penetrationResult() == PenetrationResult.PENETRATED,
+                "承载者 hurt 应看到实际参与本次投递的护甲判定");
+        assertTrue(receiver.getResolvePenetrationCalls() == 0, "投递不应执行承载者本体判定");
         helper.succeed();
     }
 

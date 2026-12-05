@@ -120,6 +120,7 @@ public interface BFArmorMaterial {
      * </ul>
      * <p>
      * 需要非零未击穿伤害（如钝伤、破片）、跳弹转贯穿加成的模组应覆写此方法。
+     * 本方法只计算伤害量，不修改上下文或游戏状态；以参数 {@code result} 为本层判定结果。
      *
      * @param slot   装备槽位
      * @param ctx    命中上下文

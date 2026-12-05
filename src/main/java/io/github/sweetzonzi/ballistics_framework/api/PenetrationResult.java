@@ -6,6 +6,7 @@ package io.github.sweetzonzi.ballistics_framework.api;
  * PENETRATED / BLOCKED / RICOCHET 三者互斥，是命中的主结果。
  * 由 {@link BFHurtTarget#resolvePenetration(BFDamageContext)} 返回，
  * 作为 {@code calculateFinalDamage} 的入参和回调触发的唯一依据。
+ * 伤害计算完成后可从当前结算层的 {@link BFDamageContext#penetrationResult()} 读取。
  * <p>
  * 超匹配(碾压)与破片不在此枚举中表达——它们由
  * {@link BFDamageHandler#isOvermatch(BFHurtTarget, BFDamageContext, PenetrationResult)}

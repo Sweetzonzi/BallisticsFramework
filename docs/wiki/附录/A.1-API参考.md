@@ -219,7 +219,7 @@ static BFHitResolveResult resolveHitTarget(HitResult hitResult, Vec3 delta)
 
 ## BFDamageContext
 
-**`public record BFDamageContext(...)`** — Java 16 record，一次命中的完整上下文。构造后只读。
+**`public record BFDamageContext(...)`** — 一次命中的阶段上下文。record 组件只读，扩展容器可写。
 
 ### Record 组件
 
@@ -233,6 +233,7 @@ static BFHitResolveResult resolveHitTarget(HitResult hitResult, Vec3 delta)
 | `penetration` | `float` | 理论穿深（mm RHA） |
 | `extensions` | `BFDamageExtensions` | 扩展数据容器 |
 | `handler` | `@Nullable BFDamageHandler` | 回调接口（可为 null） |
+| `penetrationResult` | `@Nullable PenetrationResult` | 当前结算层由 `api/BFDamageApi.java#publishPenetrationResult` 发布的结果 |
 
 ### 静态方法
 
@@ -244,7 +245,7 @@ static BFDamageContextBuilder builder()
 ### 实例方法
 
 ```java
-// 获取 handler（不参与 equals/hashCode）
+// 获取 handler
 @Nullable
 BFDamageHandler getHandler()
 

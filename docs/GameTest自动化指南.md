@@ -266,7 +266,7 @@ gradlew runGameTestServer
 
 测试完成后，控制台会输出 JUnit 风格的通过/失败统计：
 
-- **全部通过时**：显示类似 `All 24 required tests passed` 的消息
+- **全部通过时**：显示类似 `All 26 required tests passed` 的消息
 - **有失败时**：显示失败的测试方法名、异常信息、堆栈跟踪
 
 ---
@@ -275,11 +275,12 @@ gradlew runGameTestServer
 
 ### 4.1 测试场景总览
 
-BallisticsFramework 实现了 24 个 GameTest 场景：
+BallisticsFramework 实现了 26 个 GameTest 场景：
 
 - **场景 1~8**：穿甲判定管线。覆盖 `example-包实现计划.md` 中定义的管线验证矩阵，并补充了同级击穿、低级阻挡、越级击穿三种穿甲判定关系的独立测试。
 - **场景 9~19**：承载者投递（`BFDamageApi.deliverTo`）。覆盖"伤害先落在部件上、最终由所属实体承受"的拓扑，也是仓库内首次把"实体 `hurt` → mixin → 拦截器"这条链路纳入自动化验证——投递落地经过它。完整验收约定见 [BFDamageApi-deliverTo 投递计划](./BFDamageApi-deliverTo投递计划.md) §十。
 - **场景 20~24**：解析器转发。协议入口把伤害转发给纯解析器解析出的实际目标（分支 1.5）、解析为未命中时不回退到解析器自身，以及**修正几何与扩展数据被应用到转发上下文**（命中点替换、零法线回退、扩展合并，含拦截器路径）。完整验收约定见 [BFDamageApi-hurt解析器转发计划](./BFDamageApi-hurt解析器转发计划.md) §八。
+- **场景 25~26**：`example/gametest/BallisticsGameTest.java#testNestedPenetrationContext` 验证发布时机、扩展传递和嵌套退栈；`example/gametest/BallisticsGameTest.java#testCompositePenetrationContext` 验证复合目标逐层判定及承载者投递的结果归属。
 
 | 测试方法 | 场景 | 攻击参数 | 目标 | 预期伤害 | 对应管线分支 |
 |---------|------|---------|------|---------|------------|
@@ -456,7 +457,7 @@ BFDamageApi.hurt(Object target, BFDamageContext ctx)
 [GameTest] Running test: ballistics_framework:testMeleeSameLevelPenetration
 [GameTest] ✓ ballistics_framework:testMeleeSameLevelPenetration
 ...
-[GameTest] All 24 required tests passed
+[GameTest] All 26 required tests passed
 ```
 
 退出码为 0，表示全部通过。
@@ -530,7 +531,7 @@ Agent 应依据以下规则判断测试是否通过：
 
 1. **退出码**：0 = 全部通过，非 0 = 至少一个测试失败
 2. **控制台关键词**：
-   - 含 `All 24 required tests passed` → 全部通过
+   - 含 `All 26 required tests passed` → 全部通过
    - 含 `failed` 或 `GameTestAssertException` → 有失败
 3. **详细结果**：可解析控制台 JUnit 风格输出获取每个测试方法的状态
 

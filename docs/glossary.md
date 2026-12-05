@@ -8,7 +8,7 @@
 ### 命中上下文（BFDamageContext）
 
 - **职责**：携带一次命中行为的完整高维上下文数据，在管线调用链内隐式传递
-- **描述**：一个 Java 16 record，包含 8 个组件：`source`（原版 DamageSource）、`baseDamage`（标称伤害量）、`hitVelocity`（命中速度矢量）、`hitPoint`（命中点坐标）、`hitNormal`（命中面法线）、`penetration`（理论穿深 mm RHA）、`extensions`（类型安全扩展容器）、`handler`（伤害发起方回调接口，可为 null）。构造后不可变，整个穿甲判定过程中仅读取不写入。通过 `BFDamageContext.builder()` 经 Builder 模式构造，提供 `withHandler(handler)` 生成替换 handler 的新实例和 `getPenetrationLevel()` 便捷映射到 `ArmorLevel`。
+- **描述**：携带命中输入及本层穿甲结果的 record。组件定义见 `api/BFDamageContext.java#BFDamageContext`，结果发布时间见 `api/BFDamageApi.java#getContextFor`。
 - **关键类**：
   - `io.github.sweetzonzi.ballistics_framework.api.BFDamageContext` — 上下文 record
   - `io.github.sweetzonzi.ballistics_framework.api.BFDamageContextBuilder` — 构建器，构造器包可见。除 source 为必须字段外，其余均有安全默认值

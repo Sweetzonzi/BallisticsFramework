@@ -59,12 +59,13 @@ public final class BFDamageApi {
      * 记录 error 日志后返回 0f。
      *
      * @param target 伤害目标（{@link BFHurtTarget}、{@link BFHitResolver} 或普通 {@link Entity}）
-     * @param ctx    完整命中上下文
+     * @param ctx    命中输入。若传入已结算的上下文，本次只使用其输入数据，重新判定穿甲结果
      * @return 协议层认为已造成的伤害量。注意：由于原版护甲二次减免，
      *         此值 ≥ 实体实际减少的 HP。调用方如需精确记录伤害数值，
      *         建议在 {@link BFDamageHandler#onPenetrated} 回调中获取。
      */
     public static float hurt(Object target, BFDamageContext ctx) {
+        ctx = ctx.withPenetrationResult(null);
         BFDamageHandler handler = ctx.getHandler();
         BFContextStack.INSTANCE.push(stackTargetOf(target), ctx);
         try {
@@ -81,6 +82,7 @@ public final class BFDamageApi {
                 float residualPen = adapter.modifyPenetration(ctx);
                 PenetrationResult armorResult = adapter.resolvePenetration(ctx);
                 float residualDmg = adapter.calculateFinalDamage(ctx, armorResult);
+                ctx = publishPenetrationResult(ctx, armorResult);
                 // 护甲层回调——告知 handler 护甲层的穿甲结果（击穿/阻挡/跳弹）
                 if (handler != null) {
                     triggerBeforeCallbacks(handler, adapter, ctx, armorResult);
@@ -97,42 +99,16 @@ public final class BFDamageApi {
                         ? residualPen : 0f;
                 BFDamageContext childCtx = ctx.childContext(residualDmg, childPen);
 
-                // 第二层：本体始终执行完整管线
+                // 本体从判定前的子上下文开始，栈查询不能读到护甲层的输入或结果。
+                BFContextStack.INSTANCE.replaceContext(childCtx);
                 PenetrationResult entityResult = bfTarget.resolvePenetration(childCtx);
-                float finalDmg = bfTarget.calculateFinalDamage(childCtx, entityResult);
-                // 本体层伤害前回调（在本体 hurt 之前触发，此时穿甲判定已完成）
-                if (handler != null) {
-                    triggerBeforeCallbacks(handler, bfTarget, childCtx, entityResult);
-                }
-                boolean success = bfTarget.hurt(ctx.source(), finalDmg);
-                float dealt = success ? finalDmg : 0f;
-                // 本体层 afterHurt
-                bfTarget.afterHurt(childCtx, entityResult, finalDmg);
-
-                // 本体层伤害后回调
-                if (handler != null) {
-                    triggerCallbacks(handler, bfTarget, childCtx, entityResult);
-                }
-                return dealt;
+                return hurtResolvedTarget(bfTarget, childCtx, entityResult);
             }
 
             // 分支1：BFHurtTarget（实体或独立对象直接声明协议感知）
             if (target instanceof BFHurtTarget bfTarget) {
                 PenetrationResult result = bfTarget.resolvePenetration(ctx);
-                float finalDmg = bfTarget.calculateFinalDamage(ctx, result);
-                // 伤害前回调（在 hurt 之前触发）
-                if (handler != null) {
-                    triggerBeforeCallbacks(handler, bfTarget, ctx, result);
-                }
-                boolean success = bfTarget.hurt(ctx.source(), finalDmg);
-                float dealt = success ? finalDmg : 0f;
-                // 实体本体 afterHurt
-                bfTarget.afterHurt(ctx, result, finalDmg);
-
-                if (handler != null) {
-                    triggerCallbacks(handler, bfTarget, ctx, result);
-                }
-                return dealt;
+                return hurtResolvedTarget(bfTarget, ctx, result);
             }
             // 分支1.5：纯解析器 — 实现 BFHitResolver 但不实现 BFHurtTarget
             //   走到这里说明目标已声明"我不承载伤害，但我知道打中了谁"：先解析再转发。
@@ -151,6 +127,7 @@ public final class BFDamageApi {
                 BFArmorAdapter adapter = new BFArmorAdapter(living);
                 PenetrationResult result = adapter.resolvePenetration(ctx);
                 float finalDmg = adapter.calculateFinalDamage(ctx, result);
+                ctx = publishPenetrationResult(ctx, result);
                 // 伤害前回调（在适配器 hurt 之前触发）
                 if (handler != null) {
                     triggerBeforeCallbacks(handler, adapter, ctx, result);
@@ -187,6 +164,38 @@ public final class BFDamageApi {
         } finally {
             BFContextStack.INSTANCE.pop();
         }
+    }
+
+    /**
+     * 结算直接实现协议的目标（含复合护甲路径的本体层）。
+     *
+     * @param target 执行伤害的协议目标
+     * @param ctx 当前层的判定前上下文
+     * @param result 当前层已判定的穿甲结果
+     * @return 目标接受伤害时返回计算量，否则返回 0
+     */
+    private static float hurtResolvedTarget(BFHurtTarget target, BFDamageContext ctx, PenetrationResult result) {
+        float finalDmg = target.calculateFinalDamage(ctx, result);
+        BFDamageContext settled = publishPenetrationResult(ctx, result);
+        BFDamageHandler handler = settled.getHandler();
+        if (handler != null) triggerBeforeCallbacks(handler, target, settled, result);
+        boolean success = target.hurt(settled.source(), finalDmg);
+        target.afterHurt(settled, result, finalDmg);
+        if (handler != null) triggerCallbacks(handler, target, settled, result);
+        return success ? finalDmg : 0f;
+    }
+
+    /**
+     * 计算完成后发布本层结果，使回调与保留原版签名的 {@code hurt} 读取同一个上下文。
+     *
+     * @param ctx 当前层的判定前上下文
+     * @param result 当前层的穿甲结果
+     * @return 已发布到当前栈帧的上下文
+     */
+    private static BFDamageContext publishPenetrationResult(BFDamageContext ctx, PenetrationResult result) {
+        BFDamageContext settled = ctx.withPenetrationResult(result);
+        BFContextStack.INSTANCE.replaceContext(settled);
+        return settled;
     }
 
     /**
@@ -250,7 +259,7 @@ public final class BFDamageApi {
      * @param carrier       承载实体；调用期内被压为上下文栈顶，压栈目标取
      *                      {@code carrier.getBFEntity()}（与 {@link #hurt} 同一规则）
      * @param ctx           已修正的投递上下文。source、命中几何、extensions、handler
-     *                      均取自此处
+     *                      均取自此处，但不沿用已结算目标的穿甲结果
      * @param ignoreBFArmor true 表示在"投递已绕开判定"的基础上，再跳过承载者穿戴的
      *                      {@code BFArmorMaterial} 护甲层：不跑三件套、不触发任何穿甲
      *                      回调、不消耗护甲耐久，伤害直接交给原版 {@code hurt}。
@@ -274,6 +283,7 @@ public final class BFDamageApi {
         }
 
         BFDamageHandler handler = ctx.getHandler();
+        ctx = ctx.withPenetrationResult(null);
         BFContextStack.INSTANCE.push(stackTargetOf(carrier), ctx);
         try {
             // ---- 护甲层：与 hurt 的护甲分支同构，只跑承载者穿戴的这一层 ----
@@ -283,6 +293,7 @@ public final class BFDamageApi {
                     && BFArmorAdapter.hasBFArmor(living)) {
                 BFArmorAdapter adapter = new BFArmorAdapter(living);
                 BFArmorAdapter.CarrierArmorResult r = BFArmorAdapter.reduceForCarrier(adapter, ctx);
+                ctx = publishPenetrationResult(ctx, r.armorResult());
                 // 伤害前回调——护甲层判定已确认
                 if (handler != null) triggerBeforeCallbacks(handler, adapter, ctx, r.armorResult());
                 // 护甲层 afterHurt（耐久损耗等，在 hurt 之前触发）；未击穿时同样触发
@@ -446,7 +457,9 @@ public final class BFDamageApi {
      * }</pre>
      *
      * @param target 要获取上下文的目标（通常传入 {@code this}）
-     * @return 当前协议上下文；如果不在协议管线内、或栈顶目标不匹配则返回 null
+     * @return 当前结算层和阶段的协议上下文，不保证与调用方传入的是同一个对象。
+     *         当前层完成穿甲及伤害计算后可读取 {@link BFDamageContext#penetrationResult()}；
+     *         无协议栈帧或栈顶目标不匹配时返回 null
      */
     @Nullable
     public static BFDamageContext getContextFor(Object target) {
