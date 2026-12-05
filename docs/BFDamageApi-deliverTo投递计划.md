@@ -281,6 +281,7 @@ public static boolean deliverTo(Entity carrier, BFDamageContext ctx, boolean ign
     }
 
     BFDamageHandler handler = ctx.getHandler();
+    ctx = ctx.withPenetrationResult(null);
     BFContextStack.INSTANCE.push(stackTargetOf(carrier), ctx);
     try {
         // ---- 护甲层：与 hurt 的护甲分支同构（绕行范围见 §1.2 的 ⑤⑥）----
@@ -290,6 +291,7 @@ public static boolean deliverTo(Entity carrier, BFDamageContext ctx, boolean ign
                 && BFArmorAdapter.hasBFArmor(living)) {
             BFArmorAdapter adapter = new BFArmorAdapter(living);
             CarrierArmorResult r = BFArmorAdapter.reduceForCarrier(adapter, ctx);
+            ctx = publishPenetrationResult(ctx, r.armorResult());
             // 伤害前回调——护甲层判定已确认
             if (handler != null) triggerBeforeCallbacks(handler, adapter, ctx, r.armorResult());
             // 护甲层 afterHurt（耐久损耗等，在 hurt 之前触发）
@@ -339,7 +341,7 @@ private static Object stackTargetOf(Object target) {
 - **编排留在 `BFDamageApi`**，与 `hurt` 的护甲分支逐行同构（护甲三件套 → 伤害前回调 → `armorAfterHurt` → 伤害后回调 → 落地）。`BFArmorAdapter` 只提供数据，不触发回调——`triggerBeforeCallbacks` / `triggerCallbacks` 是 `api/BFDamageApi.java` 的 `private static` 方法，`internal` 包不可见。
 - **一个适配器实例承担整层**：投递期只构造一个 `internal/BFArmorAdapter.java#BFArmorAdapter`，三件套、`armorAfterHurt` 与两轮回调共用它——与 `hurt` 的护甲分支同构。`internal/BFArmorAdapter.java#reduceForCarrier` 因此接收该实例而不是实体：三件套在同一实例上解析槽位，随后的 `armorAfterHurt` 与回调复用它（`armorAfterHurt` 自身也会惰性解析，见 §5.5）。
 - **落地量取护甲层的折算结果**：护甲层跑过且 `delivered > 0` 时，交给原版 `hurt` 的是 `delivered`，不是 `ctx.baseDamage()`。否则 `calculateFinalDamage` 的折算会被丢弃，护甲层只剩"挡下 / 不挡下"这一个作用，§十 场景 4 的断言也无从成立。`ignoreBFArmor = true` 或承载者未穿戴协议护甲时，落地量才是 `ctx.baseDamage()`。
-- **`push` 早于护甲层**，因此投递期内 `getContextFor(carrier)` 与护甲物品的 `getContextFor(wearer)` 都返回传入的 `ctx`，见 §八。
+- **`push` 早于护甲层**，护甲方法与承载者可查询当前阶段的上下文，见 §八。
 - **投递期只可能过一个护甲层。** 承载者穿戴 `BFArmorMaterial` 时跑该层；否则一层都不跑，直接交原版 `hurt`。两层以上的情形只出现在 §2.3 的"第一趟"，不属于投递。
 - **`amount <= 0f` 早退**：非正伤害量不产生任何副作用、不触发任何回调，返回 `false`。这是协议管线内"回调不取决于伤害量"规则的例外，理由见 §6.3。
 - **客户端早退**：`carrier.level().isClientSide()` 时返回 `false`。承载者是实体，其 `hurt` 在客户端不产生伤害结算。
@@ -376,9 +378,9 @@ private static Object stackTargetOf(Object target) {
 
 | 顺序 | 动作 | target | ctx | result |
 | --- | --- | --- | --- | --- |
-| 1 | `before*` | 该层的 `BFArmorAdapter` | 传入的 `ctx` | 该层的 `armorResult` |
-| 2 | `armorAfterHurt` | —— | 传入的 `ctx` | 该层的 `armorResult` |
-| 3 | `on*` | 该层的 `BFArmorAdapter` | 传入的 `ctx` | 该层的 `armorResult` |
+| 1 | `before*` | 该层的 `BFArmorAdapter` | 带本层判定的 `ctx` | 该层的 `armorResult` |
+| 2 | `armorAfterHurt` | —— | 带本层判定的 `ctx` | 该层的 `armorResult` |
+| 3 | `on*` | 该层的 `BFArmorAdapter` | 带本层判定的 `ctx` | 该层的 `armorResult` |
 
 三件事共用同一个 `BFArmorAdapter` 实例（§5.3 的要点"一个适配器实例承担整层"）。`internal/BFArmorAdapter.java#armorAfterHurt` 自行触发惰性槽位解析，因此它对调用顺序不作要求：即便调用方传入的是尚未跑过三件套的实例，也会先解析槽位再委托到护甲物品。
 
@@ -469,7 +471,7 @@ private static Object stackTargetOf(Object target) {
 
 - **调用线程**：`deliverTo` 只能在**服务端主线程**调用。`carrier.hurt` 会触发原版事件、附魔结算与死亡判定，这些都不允许在物理线程执行；而 `BFContextStack` 是 `ThreadLocal`，压栈与回收必须发生在同一线程——`deliverTo` 的结构（同方法内 `push` / `finally pop`）满足该要求。
 - **线程纪律的归属**：框架在客户端早退（§5.3），服务端主线程的约束由调用方保证。这与 `BFDamageApi.hurt` 的既有分工一致：协议伤害可从任意线程发起、结算在主线程，投递发生在结算之后的主线程上。兄弟仓库 Machine-Max 的 `docs/伤害结算相位与装配体投递修改计划.md` §5.1 把零件结算放在 `LevelTickEvent.Post`，其 §5.5 的约束是"投递必须晚于全部零件的结算"，具体扇出相位由装配体实现选择；ARMS-Core 的 `docs/宿主接入与伤害管线设计.md` §八 第 2 项要求"玩家实体的 `hurt` 钩子不得在物理线程进入机甲管线"。
-- **`ctx` 承载的上下文语义**：投递期内 `getContextFor(carrier)` 返回传入的 `ctx`，它遮蔽了外层的栈帧。调用方应让 `ctx` 复用批次中代表性一次命中的上下文，使通过 `getContextFor` 读取命中几何的监听方拿到可用的几何数据。
+- **`ctx` 承载的上下文语义**：投递期内 `getContextFor(carrier)` 返回当前阶段的上下文，遮蔽外层栈帧。`api/BFDamageApi.java#deliverTo` 沿用入参的命中几何和扩展容器，但穿甲结果只记录本次投递所执行的护甲判定。调用方应传入批次中代表性命中的几何数据。
 - **`ctx` 不得为 `null`**：构造投递上下文是调用者的义务（§5.7），实现以 `Objects.requireNonNull` 拒绝 `null`，避免出现"投递成功但监听方读不到任何几何"的静默态。
 
 ## 九、影响面
@@ -542,7 +544,7 @@ private static Object stackTargetOf(Object target) {
 
 既有 8 个 GameTest 全部是手工构造 `ctx` 后直接调用 `BFDamageApi.hurt`，没有覆盖"`Entity#hurt` → mixin → 拦截器"这条链路。场景 2、3、8 是首次把该链路纳入自动化验证，落地时的调试成本会高于既有场景。
 
-**落地形态**：上述 9 条场景在 `example/gametest/BallisticsGameTest.java` 中落为 11 个 `@GameTest` 方法——第 9 条的三条边界（零伤害、原版免疫、20 tick 窗口）各需要一个未被触碰过的承载者，故拆成三个用例；与既有 8 个场景合计 19 个，另有 5 个解析器转发场景（场景 20~24，契约见 [BFDamageApi-hurt解析器转发计划.md](./BFDamageApi-hurt解析器转发计划.md)），当前共 24 个。运行 `./gradlew runGameTestServer`，全绿时输出 `All 24 required tests passed`，其中场景 4/5 的护甲层结果可在日志中对照 `投递期护甲 afterHurt: ... result=PENETRATED, finalDamage=9.75` 与 `... result=BLOCKED, finalDamage=0.0` 两行。
+**测试入口**：投递的 11 个基本场景及阶段上下文用例见 [GameTest 自动化指南](./GameTest自动化指南.md) §四。
 
 ## 附录 A：设计决策记录
 
@@ -554,7 +556,7 @@ private static Object stackTargetOf(Object target) {
 | D2 | `ignoreBFArmor` 做成显式布尔参数，并提供默认走护甲的二参重载 | 调用方在无法预知承载者装备时需要一个"已判定过、不要再判"的开关；默认值取"走护甲"使常规调用点最短，`true` 只出现在刻意的例外处 |
 | D3 | 投递期只触发护甲层回调，本体层回调与 `beforeNormalEntityHit` / `onNormalEntityHit` 一概不发 | 投递的伤害已经过外装判定，再发一轮结论等于让武器侧对同一次命中收到两次通知；这两个通用回调的语义是"协议没有做穿甲判定直接交原版"，与投递相反 |
 | D4 | 护甲挡下时仍触发该层回调与 `armorAfterHurt` | 护甲挡下一发本身就是一次命中，耐久应当消耗；挡下的结论也需要回报给发起方，返回值单靠布尔无法与"原版拒绝"区分 |
-| D5 | `push` 排在护甲层之前 | 让投递期内的 `getContextFor(carrier)` 与 `getContextFor(wearer)` 都返回传入的 `ctx`，与 `hurt` 的护甲分支同构 |
+| D5 | `push` 排在护甲层之前 | 让投递期内的 `getContextFor(carrier)` 与 `getContextFor(wearer)` 都可访问当前阶段的上下文，见 §八 |
 | D6 | 投递期的三件套与回调编排留在 `BFDamageApi`，`BFArmorAdapter` 只返回数据；`reduceForCarrier` 接收适配器实例 | `triggerBeforeCallbacks` / `triggerCallbacks` 是 `BFDamageApi` 的私有静态方法，`internal` 包不可见；三件套与随后的 `armorAfterHurt` 落在同一个已解析槽位的适配器实例上，与 `hurt` 的护甲分支同构 |
 | D7 | 入口自检用 `hasContextFor(承载者)`，即"承载者自身是不是栈顶" | `internal/BFContextStack.java#hasContextFor` 比较的就是栈顶，且 §九 不动它的行为。该判据拦住"承载者的 `hurt` 内再投递一次自己"这一退化形态，并保证投递期压栈后承载者的 `hurt` 被重入守卫放行；栈更深处的目标不参与自检，由 §5.8 的调用方义务覆盖 |
 | D8 | 不改 `BFDamageContext` 的字段集合 | 区分"发起"与"投递"发生在调用点，由压栈与显式开关完成；承载者侧的判据是 `getContextFor` 返回非 null |

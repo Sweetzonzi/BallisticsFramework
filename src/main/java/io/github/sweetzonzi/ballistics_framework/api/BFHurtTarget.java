@@ -111,6 +111,7 @@ public interface BFHurtTarget {
      * <p>
      * 需要非零未击穿伤害（如钝伤）、跳弹贯穿、超匹配(碾压)加成的模组应覆写此方法。
      * 不是"未击穿 / 跳弹就不造成伤害"——护甲侧可在覆写中根据 result 自由决定。
+     * 本方法只计算伤害量，不修改上下文或游戏状态；以参数 {@code result} 为本层判定结果。
      *
      * @param ctx    命中上下文
      * @param result 由 {@link #resolvePenetration} 返回的穿甲结果
@@ -126,6 +127,9 @@ public interface BFHurtTarget {
      * 执行实际伤害。
      * <p>
      * 由协议层在穿甲判定和伤害计算完成后调用。
+     * 保持原版签名；本层判定结果可从 {@link BFDamageApi#getContextFor(Object)} 返回的
+     * {@link BFDamageContext#penetrationResult()} 读取。查询目标使用 {@link #getBFEntity()}；
+     * 若没有对应实体则使用 {@code this}。
      *
      * @param source 伤害来源
      * @param amount 最终伤害量（由 {@link #calculateFinalDamage} 计算得出）

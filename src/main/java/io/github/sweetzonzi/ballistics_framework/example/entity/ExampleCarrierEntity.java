@@ -43,6 +43,8 @@ public class ExampleCarrierEntity extends PathfinderMob implements BFHurtTarget 
     private int hurtCalls;
     private float lastHurtAmount;
     private boolean hasContextAtHurt;
+    @Nullable
+    private BFDamageContext lastContextAtHurt;
 
     // ---- 投递入口自检探针 ----
     @Nullable
@@ -97,6 +99,7 @@ public class ExampleCarrierEntity extends PathfinderMob implements BFHurtTarget 
         this.hurtCalls++;
         this.lastHurtAmount = amount;
         this.hasContextAtHurt = BFDamageApi.hasContextFor(this);
+        this.lastContextAtHurt = BFDamageApi.getContextFor(this);
 
         BFDamageContext probe = this.redeliverProbe;
         if (probe != null) {
@@ -173,6 +176,12 @@ public class ExampleCarrierEntity extends PathfinderMob implements BFHurtTarget 
     /** @return 最近一次 {@link #hurt} 进入时，本实体是否已是上下文栈顶 */
     public boolean hadContextAtHurt() {
         return this.hasContextAtHurt;
+    }
+
+    /** @return 最近一次进入 {@link #hurt} 时的协议上下文；非协议伤害时为 null */
+    @Nullable
+    public BFDamageContext getLastContextAtHurt() {
+        return this.lastContextAtHurt;
     }
 
     /** @return 探针是否已被触发 */

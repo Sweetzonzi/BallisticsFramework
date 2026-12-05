@@ -25,7 +25,15 @@ public final class BFContextStack {
 
     private BFContextStack() {}
 
-    private record Entry(Object target, BFDamageContext ctx) {}
+    private static final class Entry {
+        private final Object target;
+        private BFDamageContext ctx;
+
+        private Entry(Object target, BFDamageContext ctx) {
+            this.target = target;
+            this.ctx = ctx;
+        }
+    }
 
     /**
      * 压栈。
@@ -35,6 +43,16 @@ public final class BFContextStack {
      */
     public void push(Object target, BFDamageContext ctx) {
         stack.get().push(new Entry(target, ctx));
+    }
+
+    /**
+     * 更新当前伤害的阶段上下文，保留栈顶所属目标和下层栈帧。
+     *
+     * @param ctx 当前结算层应当暴露的上下文
+     * @throws java.util.NoSuchElementException 当前线程没有伤害栈帧
+     */
+    public void replaceContext(BFDamageContext ctx) {
+        stack.get().getFirst().ctx = ctx;
     }
 
     /**
@@ -74,7 +92,7 @@ public final class BFContextStack {
      */
     public boolean hasContextFor(Object target) {
         Deque<Entry> deque = stack.get();
-        return !deque.isEmpty() && deque.peek().target() == target;
+        return !deque.isEmpty() && deque.peek().target == target;
     }
 
     /**
@@ -94,6 +112,6 @@ public final class BFContextStack {
         Deque<Entry> deque = stack.get();
         if (deque.isEmpty()) return null;
         Entry top = deque.peek();
-        return top.target() == target ? top.ctx() : null;
+        return top.target == target ? top.ctx : null;
     }
 }

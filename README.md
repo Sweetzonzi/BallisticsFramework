@@ -34,11 +34,13 @@ BallisticsFramework 是一个 NeoForge/Forge（1.21.1/1.20.1）lib 模组，为 
 ./gradlew build
 ```
 
-产物位于 `build/libs/ballistics_framework-1.20.1-forge-1.0.0.alpha.15.jar`。
+产物位于 `build/libs/ballistics_framework-1.20.1-forge-1.0.0.alpha.16.jar`。
 
 ## 引入依赖
 
 本库发布在 Maven 仓库，在你的 `build.gradle` 中添加：
+
+如果当前版本只发布在 Maven Local，在 `repositories` 的第一项添加 `mavenLocal()`。
 
 ```groovy
 repositories {
@@ -49,9 +51,9 @@ repositories {
 
 dependencies {
     // Forge 1.20.1（本分支）
-    implementation "io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.15"
+    implementation "io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.16"
     // NeoForge 1.21.1（1.21.1-neoforge 分支）:
-    // implementation "io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.15"
+    // implementation "io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.16"
 }
 ```
 
@@ -66,9 +68,9 @@ repositories {
 
 dependencies {
     // Forge 1.20.1（本分支）
-    implementation("io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.15")
+    implementation("io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.16")
     // NeoForge 1.21.1（1.21.1-neoforge 分支）:
-    // implementation("io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.15")
+    // implementation("io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.16")
 }
 ```
 
@@ -300,7 +302,7 @@ public boolean hurt(DamageSource source, float amount) {
 }
 ```
 
-`getContextFor(this)` 仅在管线内部（push 后、pop 前）返回非 null。
+`getContextFor(this)` 返回栈顶目标的当前阶段上下文，不保证是调用方传入的同一个对象。`hurt` 内可直接读取 `ctx.penetrationResult()`；未执行穿甲判定时结果为 `null`。
 
 ### 使用扩展字段（Extension）
 
