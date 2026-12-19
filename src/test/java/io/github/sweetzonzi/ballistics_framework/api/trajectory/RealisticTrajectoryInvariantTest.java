@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>轨迹的平面性——外力只有重力时，运动恒在初始速度所在的竖直平面内；</li>
  *   <li>半隐式欧拉积分与高阶参考解的一致性（模型方程正确性的交叉验证）；</li>
  *   <li>反解闭环：反解给出的仰角回代正解后确实经过目标；</li>
- *   <li>射程对仰角单峰——反解二分搜索的收敛前提；</li>
+ *   <li>射程对仰角单峰——反解搜索峰值的前提；</li>
  *   <li>推力项（T1~T9）：不带剖面参数的签名逐位兼容、离散加速闭式解、燃烧窗口的尾部外推、
  *       分派门禁、带推力的单峰性与提前量闭环；</li>
  *   <li>分段推力与燃烧质量流失（T10~T17）：单段剖面与迁移前单窗口的逐位基线、段间空隙滑行、
@@ -161,7 +161,7 @@ class RealisticTrajectoryInvariantTest {
     /**
      * 射程对仰角单峰。
      * <p>
-     * {@code solveFiringAngle} 在两个半区间上各做一次二分，前提是射程随仰角“先升后降”。
+     * {@code solveFiringAngle} 搜索两条弧之间的峰值，假定射程随仰角“先升后降”。
      * 该性质必须由测试守住：带推力的二维推进若破坏单峰性，反解会收敛到错误的极值。
      */
     @Test
@@ -336,7 +336,7 @@ class RealisticTrajectoryInvariantTest {
                 "燃尽速度应约为 300 m/s，实际 " + speedAtBurnEnd);
     }
 
-    /** T7：带推力时射程对仰角单峰——反解二分的收敛前提 */
+    /** T7：带推力时射程对仰角单峰——反解搜索峰值的前提 */
     @Test
     void rangeIsUnimodalInElevationWithThrust() {
         var config = thrustConfig(0.01f, 4000);

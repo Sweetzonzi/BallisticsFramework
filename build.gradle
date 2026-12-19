@@ -29,6 +29,11 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// Windows 的 JDK 17 可能默认使用 GBK。源码与 mods.toml 统一使用 UTF-8。
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
 // 生成 refmap 供生产环境（混淆名）解析注入点
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
@@ -110,10 +115,22 @@ dependencies {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    workingDir = layout.buildDirectory.get().asFile
 }
 
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+tasks.register('trajectoryBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Run the standalone trajectory timing and allocation benchmark'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.github.sweetzonzi.ballistics_framework.api.trajectory.TrajectoryBenchmark'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    workingDir = layout.buildDirectory.get().asFile
+    minHeapSize = '256m'
+    maxHeapSize = '512m'
+}
 
 // 发布产物必须自带 MixinConfigs 清单属性：MixinGradle 只为开发运行注入
 // --mixin.config 参数，而 MixinPlatformAgentDefault 读取的是清单属性，
@@ -126,6 +143,7 @@ jar {
 
 // 模组元数据生成，从 templates/ 展开 ${} 占位符
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    filteringCharset = 'UTF-8'
     var replaceProperties = [minecraft_version      : minecraft_version,
                              minecraft_version_range: minecraft_version_range,
                              forge_version          : forge_version,
