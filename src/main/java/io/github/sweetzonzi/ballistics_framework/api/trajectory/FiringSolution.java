@@ -3,16 +3,13 @@ package io.github.sweetzonzi.ballistics_framework.api.trajectory;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 瞄准解算结果——通过初速反解获得的出射方向与弹道信息。
- * <p>
- * 当初速充足时，{@link MinecraftTrajectory#solveFiringAngle} 返回两个解（先平射后高抛）。
- * 临界初速时两解收敛为一点，仅返回平射解。初速不足时返回空列表。
+ * 游戏外弹道反解。坐标轴与世界一致。回放时以出膛速率乘方向，再叠加一次平台速度。
  *
- * @param direction        出射方向（单位向量，世界坐标），含方位角和仰角
- * @param flightTime       预计飞行时间（s）
- * @param terminalVelocity 命中目标时的弹丸末速度（m/s）
- * @param isHighArc        高抛弹道（true）还是平射弹道（false）
- * @param iterations       二分搜索收敛迭代次数
+ * @param direction        未叠加平台速度的单位出射方向
+ * @param flightTime       到达预测点的时间（秒，两种模型相同）
+ * @param terminalVelocity 到达时刻的世界速度（m/s，按相邻采样点插值）
+ * @param isHighArc        同一目标的第二条、飞行时间更长的弧
+ * @param iterations       固定目标的试算次数，或动目标的外层迭代次数
  */
 public record FiringSolution(
         Vec3 direction,

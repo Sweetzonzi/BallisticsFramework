@@ -34,7 +34,7 @@ The protocol's guiding principle is **wrap, don't replace** — it never bypasse
 ./gradlew build
 ```
 
-Output at `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.16.jar`.
+Output at `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.17.jar`.
 
 Dependency via flatDir local jar or source-set dependency; declare in `neoforge.mods.toml`.
 
@@ -211,7 +211,7 @@ if (!solutions.isEmpty()) {
 }
 ```
 
-Returns two solutions (low arc + high arc) when velocity is sufficient; one at critical velocity; empty when insufficient.
+The list contains only solutions that reach the target within the simulation window, ordered low arc first. It may be empty. Add the inherited launcher velocity once when launching, as shown above.
 
 ### Moving Target Lead
 
@@ -222,7 +222,7 @@ FiringSolution lead = MinecraftTrajectory.arrowWithLead(
     speed, shooterVel, 200);
 ```
 
-The solver first extrapolates using `distance / speed`, then iterates to convergence — typically 2–4 rounds.
+Supply world velocities for both target and launcher, in blocks/tick for the MC model and m/s for the SI model. Both report `flightTime()` in seconds. Check for `null` before using the direction. The solver returns it for an unreachable prediction or lack of convergence.
 
 ***
 

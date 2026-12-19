@@ -34,7 +34,7 @@ BallisticsFramework 是一个 NeoForge/Forge（1.21.1/1.20.1）lib 模组，为 
 ./gradlew build
 ```
 
-产物位于 `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.16.jar`。
+产物位于 `build/libs/ballistics_framework-1.21.1-neoforge-1.0.0.alpha.17.jar`。
 
 ## 引入依赖
 
@@ -51,9 +51,9 @@ repositories {
 
 dependencies {
     // NeoForge 1.21.1（本分支）
-    implementation "io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.16"
+    implementation "io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.17"
     // Forge 1.20.1（1.20.1-forge 分支）:
-    // implementation "io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.15"
+    // implementation "io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.17"
 }
 ```
 
@@ -68,9 +68,9 @@ repositories {
 
 dependencies {
     // NeoForge 1.21.1（本分支）
-    implementation("io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.16")
+    implementation("io.github.sweetzonzi:ballistics_framework-1.21.1-neoforge:1.0.0.alpha.17")
     // Forge 1.20.1（1.20.1-forge 分支）:
-    // implementation("io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.15")
+    // implementation("io.github.sweetzonzi:ballistics_framework-1.20.1-forge:1.0.0.alpha.17")
 }
 ```
 
@@ -250,7 +250,7 @@ if (!solutions.isEmpty()) {
 }
 ```
 
-初速充足时返回两个解（平射 + 高抛），临界初速时返回一个，初速不足时返回空列表。
+只返回模拟时限内到达目标的解，按平射、高抛排列。无解时列表为空。`direction()` 是世界坐标轴下的炮口方向，发射时按上例加一次平台速度。
 
 ### 动目标提前量
 
@@ -261,7 +261,7 @@ FiringSolution lead = MinecraftTrajectory.arrowWithLead(
     speed, shooterVel, 200);
 ```
 
-解算器用 `distance/speed` 做首次粗略外推后再迭代微调，2~4 轮收敛。
+目标与平台均传世界速度。MC 模型输入用格/tick，拟真模型用 m/s。两个模型的 `flightTime()` 都以秒计。不可达或迭代未收敛时返回 `null`，读取方向前须判空。
 
 ***
 

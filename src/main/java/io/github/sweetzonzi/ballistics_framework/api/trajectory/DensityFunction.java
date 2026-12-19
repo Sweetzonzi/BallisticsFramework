@@ -14,8 +14,8 @@ import net.minecraft.world.phys.Vec3;
  *
  * // 标准大气指数衰减（闭包捕获 Level 信息）
  * Level level = ...;
- * DensityFunction mcAtmo = pos ->
- *     DensityFunction.standardBarometric(pos.y, level.getSeaLevel(), 8500);
+ * DensityFunction mcAtmo = DensityFunction.standardBarometric(level.getSeaLevel(), 8500);
+ * DensityFunction.Spatial custom = (x, y, z) -> y < 60 ? 1.2f : 1f;
  * }</pre>
  */
 @FunctionalInterface
@@ -30,9 +30,26 @@ public interface DensityFunction {
      */
     float getDensity(Vec3 position);
 
+    /** 积分器调用的坐标入口。单参数 lambda 可直接使用，频繁调用时可实现 {@link Spatial}。 */
+    default float getDensity(double x, double y, double z) {
+        return getDensity(new Vec3(x, y, z));
+    }
+
+    /** 直接消费三个坐标，积分器查询密度时无需构造位置对象。 */
+    @FunctionalInterface
+    interface Spatial extends DensityFunction {
+        @Override
+        float getDensity(double x, double y, double z);
+
+        @Override
+        default float getDensity(Vec3 position) {
+            return getDensity(position.x, position.y, position.z);
+        }
+    }
+
     /** 恒定密度，不随位置变化 */
     static DensityFunction constant(float value) {
-        return pos -> value;
+        return (Spatial) (x, y, z) -> value;
     }
 
     /**
@@ -47,7 +64,7 @@ public interface DensityFunction {
      * @return 指数衰减密度函数
      */
     static DensityFunction standardBarometric(float seaLevel, float scaleHeight) {
-        return pos -> 1.225f * (float) Math.exp(-(pos.y - seaLevel) / scaleHeight);
+        return (Spatial) (x, y, z) -> 1.225f * (float) Math.exp(-(y - seaLevel) / scaleHeight);
     }
 
     /** MC 主世界参考模型（海平面 Y=62，标高 8500m） */

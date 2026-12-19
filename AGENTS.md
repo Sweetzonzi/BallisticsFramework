@@ -8,6 +8,9 @@
 # Output: build/libs/<mod_id>-<minecraft_version>-<loader>-<version>.jar
 #   (pattern from build.gradle archivesName; loader is "neoforge" or "forge")
 
+# Time trajectory calls and measure allocation after warm-up
+./gradlew trajectoryBenchmark
+
 # Run all GameTests (no GUI needed)
 ./gradlew runGameTestServer
 # Exit code 0 = all pass; check output for "All N required tests passed"
@@ -17,7 +20,7 @@
 
 - **This repository carries one branch per loader**: `1.21.1-neoforge` (NeoForge, Java 21) and `1.20.1-forge` (Forge, Java 17). Platform details are branch-specific and authoritative in the checked-out branch's own config — read `gradle.properties` (`minecraft_version`, `neo_version` or `forge_version`, `mod_version`) and `build.gradle` (`archivesName`, `java.toolchain.languageVersion`). The branch name doubles as the release artifact's `-<loader>` suffix.
 - **mod_id**: `ballistics_framework`, package: `io.github.sweetzonzi.ballistics_framework` (identical on both branches)
-- Current version: `1.0.0.alpha.16` (from `gradle.properties`)
+- Current version: `1.0.0.alpha.17` (from `gradle.properties`)
 - License: LGPL 3.0
 - Wiki (MkDocs) at `docs/`; GitHub Pages deploys only from `1.21.1-neoforge` (see CI / Release)
 
@@ -30,6 +33,8 @@ api/
         ├── TrajectorySample.java
         ├── TrajectoryResult.java
         ├── FiringSolution.java
+        ├── FiringSolver.java         # package-private
+        ├── TrajectoryIntegrator.java # package-private
         ├── BallisticConfig.java
         ├── ThrustProfile.java
         ├── DensityFunction.java
@@ -71,8 +76,8 @@ Mixin interceptors (`EntityHurtMixin`, `LivingEntityHurtMixin`) catch non-protoc
 - All values in SI units: penetration in **mm** RHA, velocity in **m/s**, caliber in **m**, mass in **kg**
 - Trajectory solver input units: **MinecraftTrajectory** uses m/tick (matching `Entity.getDeltaMovement()`), output auto-converts to m/s (×20). **RealisticTrajectory** uses full SI (m/s for velocity, kg for mass, m for dimensions).
 - Engine thrust is an optional overload parameter `ThrustProfile` on `RealisticTrajectory` (never a `BallisticConfig` field): a table of burn segments, each active inside `[delaySeconds, delaySeconds + durationSeconds)` with step `i` applying thrust iff `(i−1)·Δt` falls in a segment window. Thrust acts along the velocity direction; mass is `BallisticConfig#mass` (base mass) plus the unburned `Segment#massKg` of each segment, so acceleration rises as propellant burns. The 4/7/10-arg signatures delegate to `NONE`, so no-thrust results are bit-identical. Contract: segmented burns, mass loss and `remainingSince` re-solve in `docs/推力分段与燃烧质量流失-实施计划.md`; the solver-side placement (degenerate paths, firing angle, lead) in `docs/弹道求解器-推力项设计.md`.
-- Both solvers auto-detect degenerate paths (no-gravity → linear motion, no-drag → analytic parabola) — users call the same method regardless.
-- `TrajectoryResult` is the shared output of both solvers, and the firing-angle search currently materialises a full trajectory per bisection step to read one scalar. Planned rework — probe-only firing solve first (bit-identical), then a `float`→`double` pass over the integrator's intermediates, then interleaved row-major `double[]` sample storage (one 7-double row per sample, `TrajectoryCursor` traversal, no `samples()`, and `closestTo(point)` replacing the accessors that read the simulation cutoff as if it were an impact point): `docs/弹道求解器-求角免物化与采样存储改造计划.md`.
+- Both solvers use `api/trajectory/FiringSolver.java#probe` to evaluate a trial without building a sample list. Supply inherited launcher velocity and target velocity in world coordinates. Construct world launch velocity with `direction().scale(speed).add(shooterVelocity)`. Fixed-target solves return an empty list on failure. Lead solves return `null` if unreachable or unconverged. Both report seconds and m/s. See `docs/wiki/5-外弹道工具/5.3-瞄准反解.md` and `5.4-动目标提前量.md`.
+- `api/trajectory/TrajectoryIntegrator.java#Step` feeds either the probe or `api/trajectory/TrajectoryResult.java#Samples`. The immutable `samples()` view reads six doubles per step and reconstructs time by index. `api/trajectory/DensityFunction.java#Spatial` accepts three coordinates, while `DensityFunction` accepts a single `Vec3`. See `docs/弹道求解器-求角免物化与采样存储改造计划.md` for the alpha.17 implementation and benchmark.
 - `BFDamageContext` is a `record` — use `Builder` or `withHandler()`/`childContext()` for modifications
 - `api/BFDamageApi.java#getContextFor` returns the current stage's context, not a reference-identity guarantee. See `api/BFDamageContext.java#penetrationResult` for the BF-owned per-layer result.
 - `BFDamageApi.hurt()` return value may NOT equal actual HP loss (vanilla armor applies secondary reduction)
