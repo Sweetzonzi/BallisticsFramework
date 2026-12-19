@@ -614,34 +614,11 @@ Spark-Core 是 IK 解算器与行为树的物理引擎模组，以下是适合�
 
 **传统方式**：在 Minecraft 游戏中用结构方块保存 `.nbt` 文件
 
-**推荐方式：纯代码生成策略**
+**从本仓库生成 Forge 1.20.1 测试场地**
 
-结构文件本质上是符合 NBT 格式的二进制文件。对于复杂或需要批量生成的测试场地，推荐编写 Python 脚本生成 `.nbt` 文件：
+在仓库根目录安装 `nbtlib` 后运行 `python _gen_nbt.py`。生成器 `_gen_nbt.py#generate_arena` 写入 §2.4 指定的资源，脚本和 NBT 文件一同提交。
 
-```python
-# 示例：用 Python 生成简单的空场地结构文件
-import nbtlib
-from nbtlib.tag import Int, List, Compound
-
-# 创建结构 NBT
-structure = Compound({
-    "size": List[Int]([5, 3, 5]),  # 5×3×5
-    "entities": List[Compound](),   # 无实体
-    "blocks": List[Compound](),     # 方块列表
-    "palette": List[Compound](),    # 调色板
-    "DataVersion": Int(3953),       # MC 1.21 数据版本
-})
-
-nbtlib.File(structure).save("empty_arena.nbt")
-```
-
-使用 `nbtlib` 库（`pip install nbtlib`）可轻松生成符合 Minecraft 格式的 `.nbt` 文件。
-
-**优势**：
-
-- 批量生成多组变体测试场地（不同尺寸、不同方块类型、不同预设实体）
-- 可版本管理（Python 脚本提交到仓库，`.nbt` 作为构建产物）
-- 无需手动进入 Minecraft 操作结构方块
+Minecraft 1.20.1 使用数据版本 3465。`net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate#load` 将尺寸 `size` 和方块坐标 `blocks[].pos` 读取为整数列表（`List[Int]`）。`IntArray` 的标签类型不同，会导致结构尺寸解析失败。验证打包资源时选用没有同名生成结构的测试世界，避免 `world/generated/ballistics_framework/structures/empty_arena.nbt` 覆盖模组内的模板。
 
 ### 7.4 通用最佳实践
 
