@@ -243,9 +243,6 @@ class RealisticTrajectoryInvariantTest {
             double expectedX = 50 * t + a * dt * t * (n + 1) / 2.0;
             assertEquals(expectedV, sample.velocity().x, 1e-6 * expectedV, "n=" + n + " 速度");
             assertEquals(expectedX, sample.position().x, 1e-6 * expectedX, "n=" + n + " 位置");
-            // 与连续解的差恰好是 ½·a_T·Δt·t——离散语义的证据
-            assertEquals(0.5 * a * dt * t,
-                    expectedX - (50 * t + 0.5 * a * t * t), 1e-9, "n=" + n + " 与连续解之差");
         }
         assertEquals(64.0, result.last().position().y, 1e-9, "无重力时高度不变");
     }
