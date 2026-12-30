@@ -10,3 +10,6 @@
 
 # MkDocs 构建输出
 /docs/site/
+
+# 本地技能发现联接（.agents/skills -> skills/）
+/.agents/
